@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Not Found</title>
+    <link href="/style.css" rel="stylesheet" type="text/css" media="all">
+  </head>
+  <body>
+    <div id="game-ui">
+    <h2>ello</h2>
+    
+    <button onclick="sendExampleScore()">Submit Score (500)</button>
+    
+    <h3>Top Players:</h3>
+    <ul id="leaderboard">Loading scores...</ul>
+</div>
+
+<script>
+    // 1. PASTE YOUR URL HERE
+    const DATABASE_URL = "https://script.google.com/macros/s/AKfycbw4QPpdPwsGdu2yDWP4-SAYrZ1zVwcIwcGcof7qLnN8tGwEvQfUGnI_B-EBh3XSSwLL4Q/exec";
+
+    // 2. This function SAVES data to the sheet
+    async function sendExampleScore() {
+        const data = {
+            name: "Player_" + Math.floor(Math.random() * 1000),
+            score: 500
+        };
+
+        try {
+            await fetch(DATABASE_URL, {
+                method: "POST",
+                mode: "no-cors", // Required for Google Apps Script 'POST'
+                body: JSON.stringify(data)
+            });
+            alert("Score sent! Refresh in a few seconds to see it.");
+        } catch (error) {
+            console.error("Error sending score:", error);
+        }
+    }
+
+    // 3. This function GETS data from the sheet to show it
+    async function loadScores() {
+        try {
+            const response = await fetch(DATABASE_URL);
+            const scores = await response.json();
+            const list = document.getElementById("leaderboard");
+            
+            list.innerHTML = ""; // Clear "Loading..."
+            
+            scores.forEach(item => {
+                const li = document.createElement("li");
+                li.textContent = `${item.name}: ${item.score}`;
+                list.appendChild(li);
+            });
+        } catch (error) {
+            console.error("Error loading scores:", error);
+        }
+    }
+
+    // Load the scores automatically when the page opens
+    loadScores();
+</script>
+  </body>
+</html>
