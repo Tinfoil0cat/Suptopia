@@ -1,102 +1,52 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
-    <meta charset="UTF-8">
-    <title>Game Leaderboard</title>
+    <title>Free Game System</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://js.hcaptcha.com/1/api.js" async defer></script>
 </head>
 <body>
+    <div id="auth-ui">
+        <h2>Sign Up (Bot Protected)</h2>
+        <input type="email" id="email" placeholder="Email"><br>
+        <input type="password" id="pass" placeholder="Password"><br>
 
-    <div id="auth-container">
-        <h2>Login or Sign Up</h2>
-        <input type="email" id="email" placeholder="Email">
-        <input type="password" id="password" placeholder="Password">
-        <button onclick="auth('signup')">Sign Up</button>
-        <button onclick="auth('login')">Login</button>
-    </div>
+        <div class="h-captcha" data-sitekey="d526f9da-b88a-41a6-ba68-8d5c65d4ced6"></div>
 
-    <div id="game-container" style="display:none;">
-        <h2 id="user-display"></h2>
-        <button onclick="logout()">Logout</button>
-        <hr>
-        <button onclick="playGame()">Play (Simulate High Score)</button>
-        <p id="status"></p>
-        
-        <h3>Leaderboard</h3>
-        <ul id="leaderboard"></ul>
+        <button onclick="signUp()">Create Account</button>
     </div>
 
     <script>
+        // Use the "Publishable Key" and URL from Supabase Settings > API
         const _supabase = supabase.createClient('https://nwwlkbjgcfsphvkuprrw.supabase.co', 'sb_publishable_Xh-fhhBZpeoI0bkpOBKyFQ_fdilPkxb');
 
-        // --- AUTH LOGIC ---
-        async function auth(type) {
+        async function signUp() {
             const email = document.getElementById('email').value;
-            const password = document.getElementById('password').value;
+            const password = document.getElementById('pass').value;
             
-            const { data, error } = (type === 'signup') 
-                ? await _supabase.auth.signUp({ email, password })
-                : await _supabase.auth.signInWithPassword({ email, password });
+            // 1. Get the captcha token from the widget
+            const token = hcaptcha.getResponse();
 
-            if (error) alert(error.message);
-            else checkUser();
-        }
-
-        async function logout() {
-            await _supabase.auth.signOut();
-            location.reload();
-        }
-
-        // --- CHECK LOGIN STATE ---
-        async function checkUser() {
-            const { data: { user } } = await _supabase.auth.getUser();
-            if (user) {
-                document.getElementById('auth-container').style.display = 'none';
-                document.getElementById('game-container').style.display = 'block';
-                document.getElementById('user-display').innerText = "Logged in: " + user.email;
-                loadLeaderboard();
+            if (!token) {
+                return alert("Please solve the captcha first!");
             }
-        }
 
-        // --- GAME LOGIC (High Score Check) ---
-        async function playGame() {
-            const { data: { user } } = await _supabase.auth.getUser();
-            const newScore = Math.floor(Math.random() * 1000); // Simulated game score
-            const status = document.getElementById('status');
+            // 2. Send the token to Supabase
+            const { data, error } = await _supabase.auth.signUp({
+                email,
+                password,
+                options: {
+                    captchaToken: token,
+                },
+            });
 
-            // 1. Get current high score
-            const { data: profile } = await _supabase
-                .from('profiles')
-                .select('high_score')
-                .eq('id', user.id)
-                .single();
-
-            // 2. Only update if it's a new high score
-            if (!profile || newScore > profile.high_score) {
-                await _supabase.from('profiles').upsert({ 
-                    id: user.id, 
-                    username: user.email.split('@')[0], 
-                    high_score: newScore 
-                });
-                status.innerText = "New High Score: " + newScore;
+            if (error) {
+                alert("Fail: " + error.message);
+                hcaptcha.reset(); // Let them try again
             } else {
-                status.innerText = "Score: " + newScore + " (Personal Best: " + profile.high_score + ")";
+                alert("Success! Account Created for Free.");
             }
-            loadLeaderboard();
         }
-
-        // --- SHOW LEADERBOARD ---
-        async function loadLeaderboard() {
-            const { data } = await _supabase
-                .from('profiles')
-                .select('username, high_score')
-                .order('high_score', { ascending: false });
-
-            const list = document.getElementById('leaderboard');
-            list.innerHTML = data.map(p => `<li>${p.username}: ${p.high_score}</li>`).join('');
-        }
-
-        window.onload = checkUser;
     </script>
 </body>
 </html>
