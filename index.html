@@ -1,65 +1,102 @@
 <!DOCTYPE html>
-<html>
-  <head>
+<html lang="en">
+<head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Not Found</title>
-    <link href="/style.css" rel="stylesheet" type="text/css" media="all">
-  </head>
-  <body>
-    <div id="game-ui">
-    <h2>ello</h2>
-    
-    <button onclick="sendExampleScore()">Submit Score (500)</button>
-    
-    <h3>Top Players:</h3>
-    <ul id="leaderboard">Loading scores...</ul>
-</div>
+    <title>Game Leaderboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
 
-<script>
-    // 1. PASTE YOUR URL HERE
-    const DATABASE_URL = "https://script.google.com/macros/s/AKfycbw4QPpdPwsGdu2yDWP4-SAYrZ1zVwcIwcGcof7qLnN8tGwEvQfUGnI_B-EBh3XSSwLL4Q/exec";
+    <div id="auth-container">
+        <h2>Login or Sign Up</h2>
+        <input type="email" id="email" placeholder="Email">
+        <input type="password" id="password" placeholder="Password">
+        <button onclick="auth('signup')">Sign Up</button>
+        <button onclick="auth('login')">Login</button>
+    </div>
 
-    // 2. This function SAVES data to the sheet
-    async function sendExampleScore() {
-        const data = {
-            name: "Player_" + Math.floor(Math.random() * 1000),
-            score: 500
-        };
+    <div id="game-container" style="display:none;">
+        <h2 id="user-display"></h2>
+        <button onclick="logout()">Logout</button>
+        <hr>
+        <button onclick="playGame()">Play (Simulate High Score)</button>
+        <p id="status"></p>
+        
+        <h3>Leaderboard</h3>
+        <ul id="leaderboard"></ul>
+    </div>
 
-        try {
-            await fetch(DATABASE_URL, {
-                method: "POST",
-                mode: "no-cors", // Required for Google Apps Script 'POST'
-                body: JSON.stringify(data)
-            });
-            alert("Score sent! Refresh in a few seconds to see it.");
-        } catch (error) {
-            console.error("Error sending score:", error);
-        }
-    }
+    <script>
+        const _supabase = supabase.createClient('https://nwwlkbjgcfsphvkuprrw.supabase.co', 'sb_publishable_Xh-fhhBZpeoI0bkpOBKyFQ_fdilPkxb');
 
-    // 3. This function GETS data from the sheet to show it
-    async function loadScores() {
-        try {
-            const response = await fetch(DATABASE_URL);
-            const scores = await response.json();
-            const list = document.getElementById("leaderboard");
+        // --- AUTH LOGIC ---
+        async function auth(type) {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
             
-            list.innerHTML = ""; // Clear "Loading..."
-            
-            scores.forEach(item => {
-                const li = document.createElement("li");
-                li.textContent = `${item.name}: ${item.score}`;
-                list.appendChild(li);
-            });
-        } catch (error) {
-            console.error("Error loading scores:", error);
-        }
-    }
+            const { data, error } = (type === 'signup') 
+                ? await _supabase.auth.signUp({ email, password })
+                : await _supabase.auth.signInWithPassword({ email, password });
 
-    // Load the scores automatically when the page opens
-    loadScores();
-</script>
-  </body>
+            if (error) alert(error.message);
+            else checkUser();
+        }
+
+        async function logout() {
+            await _supabase.auth.signOut();
+            location.reload();
+        }
+
+        // --- CHECK LOGIN STATE ---
+        async function checkUser() {
+            const { data: { user } } = await _supabase.auth.getUser();
+            if (user) {
+                document.getElementById('auth-container').style.display = 'none';
+                document.getElementById('game-container').style.display = 'block';
+                document.getElementById('user-display').innerText = "Logged in: " + user.email;
+                loadLeaderboard();
+            }
+        }
+
+        // --- GAME LOGIC (High Score Check) ---
+        async function playGame() {
+            const { data: { user } } = await _supabase.auth.getUser();
+            const newScore = Math.floor(Math.random() * 1000); // Simulated game score
+            const status = document.getElementById('status');
+
+            // 1. Get current high score
+            const { data: profile } = await _supabase
+                .from('profiles')
+                .select('high_score')
+                .eq('id', user.id)
+                .single();
+
+            // 2. Only update if it's a new high score
+            if (!profile || newScore > profile.high_score) {
+                await _supabase.from('profiles').upsert({ 
+                    id: user.id, 
+                    username: user.email.split('@')[0], 
+                    high_score: newScore 
+                });
+                status.innerText = "New High Score: " + newScore;
+            } else {
+                status.innerText = "Score: " + newScore + " (Personal Best: " + profile.high_score + ")";
+            }
+            loadLeaderboard();
+        }
+
+        // --- SHOW LEADERBOARD ---
+        async function loadLeaderboard() {
+            const { data } = await _supabase
+                .from('profiles')
+                .select('username, high_score')
+                .order('high_score', { ascending: false });
+
+            const list = document.getElementById('leaderboard');
+            list.innerHTML = data.map(p => `<li>${p.username}: ${p.high_score}</li>`).join('');
+        }
+
+        window.onload = checkUser;
+    </script>
+</body>
 </html>
